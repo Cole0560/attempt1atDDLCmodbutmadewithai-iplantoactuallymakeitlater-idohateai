@@ -4,7 +4,7 @@ A Ren'Py/DDLC mod prototype. This repository is a mod source package, not a comp
 
 ## Can I run it?
 
-You can test the core mod by adding the three .rpy files from the game folder to a compatible desktop DDLC installation's existing game folder. Do not replace the original script.rpy, scripts.rpa, options.rpy, or other base-game files.
+You can test the core mod by adding the .rpy files from the game folder to a compatible desktop DDLC installation's existing game folder. Do not replace the original script.rpy, scripts.rpa, options.rpy, or other base-game files.
 
 This project does not contain DDLC's game assets, executable, Ren'Py runtime, or original story. It cannot be launched by itself.
 
@@ -13,7 +13,7 @@ This project does not contain DDLC's game assets, executable, Ren'Py runtime, or
 - Polls the real game/characters directory every 0.75 seconds.
 - Detects removal/restoration of monika.chr, sayori.chr, yuri.chr, and natsuki.chr.
 - Checks whether the characters directory appears writable using read-only permission checks.
-- Detects byte-identical .chr copies under different names.
+- Detects byte-identical, non-empty .chr copies under different names.
 - Detects newly added, non-duplicate .chr files.
 - Runs story reactions in a new Ren'Py context.
 - Press Shift+K during gameplay to open a developer test menu.
@@ -23,12 +23,12 @@ All monitoring is read-only. The mod never deletes, modifies, renames, or change
 ## Install into an existing DDLC copy
 
 1. Make a backup copy of your DDLC folder.
-2. Copy character_monitor.rpy, ci_dependency_bridge.rpy, and script.rpy from this repository's game folder into the existing DDLC game folder.
-3. Keep the existing DDLC files. In particular, do not overwrite the original game's script.rpy or scripts.rpa.
+2. Copy character_monitor.rpy and ci_dependency_bridge.rpy from this repository's game folder into the existing DDLC game folder.
+3. Do not copy or replace the original game's script.rpy, scripts.rpa, options.rpy, or other core files.
 4. Launch DDLC normally.
 5. During gameplay, press Shift+K to open the test console.
 
-The extra script.rpy in this mod contains only a uniquely named test label; it does not define or replace DDLC's start label.
+An optional manual test label is in ci_demo.rpy. It has a unique label name and does not replace DDLC's start label.
 
 ## Story-context hooks
 
