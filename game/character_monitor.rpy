@@ -204,7 +204,6 @@ init python:
         persistent.ci_sayori_was_removed = False
         persistent.ci_monika_binary_corruption = False
         renpy.save_persistent()
-        renpy.restart_interaction()
 
     def ci_detect_changes(snapshot):
         """Compare current files with the previous poll and queue story events."""
