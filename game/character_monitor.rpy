@@ -16,6 +16,7 @@ default persistent.ci_ever_locked = False
 default persistent.ci_sayori_was_removed = False
 default persistent.ci_monika_binary_corruption = False
 default persistent.ci_monika_backup_path = None
+default persistent.ci_sayori_backup_path = None
 default persistent.ci_character_fingerprints = {}
 default ci_handled_monika_fingerprint = None
 default ci_sayori_was_removed = False
@@ -62,6 +63,69 @@ init python:
         # Keep the recovery copy outside the game install, in Ren'Py's save area.
         save_root = config.savedir or config.basedir
         return os.path.join(save_root, "character_integrity_backup", "monika.chr")
+
+    def ci_sayori_backup_path():
+        save_root = config.savedir or config.basedir
+        return os.path.join(save_root, "character_integrity_backup", "sayori.chr")
+
+    def ci_backup_character_if_needed(files, character_name, backup_path):
+        """Preserve an original character file for reversible story events."""
+        try:
+            character_data = files.get(character_name)
+            if not character_data:
+                return False
+
+            if os.path.isfile(backup_path):
+                return True
+
+            ci_make_directories(os.path.dirname(backup_path))
+            shutil.copy2(character_data["path"], backup_path)
+            return True
+        except Exception as e:
+            global ci_monitor_error
+            ci_monitor_error = "%s recovery backup could not be created: %s" % (character_name.capitalize(), e)
+            return False
+
+    def ci_remove_sayori_for_replacement():
+        """Back up Sayori's file, then remove the live copy for the story event."""
+        try:
+            target_path = os.path.join(ci_character_directory(), "sayori.chr")
+            backup_path = ci_sayori_backup_path()
+
+            if not os.path.isfile(target_path):
+                return False
+
+            if not os.path.isfile(backup_path):
+                ci_make_directories(os.path.dirname(backup_path))
+                shutil.copy2(target_path, backup_path)
+
+            os.remove(target_path)
+            persistent.ci_sayori_backup_path = backup_path
+            renpy.save_persistent()
+            return True
+        except Exception as e:
+            global ci_monitor_error
+            ci_monitor_error = "Sayori's character file could not be moved to backup: %s" % e
+            return False
+
+    def ci_restore_sayori_from_backup():
+        """Restore Sayori's backed-up file for testing or recovery."""
+        try:
+            backup_path = getattr(persistent, "ci_sayori_backup_path", None)
+            if not backup_path or not os.path.isfile(backup_path):
+                backup_path = ci_sayori_backup_path()
+
+            if not os.path.isfile(backup_path):
+                return False
+
+            target_path = os.path.join(ci_character_directory(), "sayori.chr")
+            ci_make_directories(os.path.dirname(target_path))
+            shutil.copy2(backup_path, target_path)
+            return True
+        except Exception as e:
+            global ci_monitor_error
+            ci_monitor_error = "Sayori recovery failed: %s" % e
+            return False
 
     def ci_backup_monika_if_needed(files):
         """Preserve the initial Monika file for the Sayori replacement recovery."""
@@ -255,6 +319,9 @@ init python:
             persistent.ci_character_fingerprints = dict(ci_character_fingerprints)
             renpy.save_persistent()
             ci_backup_monika_if_needed(current_files)
+            ci_backup_character_if_needed(
+                current_files, "sayori", ci_sayori_backup_path()
+            )
 
             for name in CI_CHARACTER_NAMES:
                 ci_character_state[name] = name in current_names
@@ -593,11 +660,14 @@ label ci_replace_monika(character):
         "Sayori reaches for the narrator controls."
         s "I can do this. I think I can..."
         "EXCEPTION: narrator handoff failed."
+        $ ci_sayori_recovery_result = ci_remove_sayori_for_replacement()
         $ ci_monika_recovery_result = ci_restore_monika_from_backup()
         $ persistent.ci_monika_binary_corruption = True
         $ renpy.save_persistent()
         if not ci_monika_recovery_result:
             "RECOVERY WARNING: the original Monika character backup was not found."
+        if not ci_sayori_recovery_result:
+            "RECOVERY WARNING: Sayori's character file could not be moved to backup."
         $ renpy.quit()
         return
 
