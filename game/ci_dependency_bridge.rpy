@@ -1,14 +1,33 @@
-# Conditional dependency bridge placeholder.
+# Conditional dependency detection.
 #
-# The Just Yuri and Just Natsuki distributions are standalone DDLC mod builds,
-# not standardized plug-in packages. Their files cannot safely be merged by
-# blindly copying complete game/lib/update trees over a running DDLC mod.
-#
-# This file intentionally performs no filesystem writes. A real adapter must
-# be authored and tested against a specific supported release of each mod.
+# This checks whether the optional mod folders are present, but does not copy
+# or modify their files. The two projects are standalone DDLC mod builds, not
+# standard plug-in packages. A release-specific compatibility adapter is
+# still required before activation can safely happen.
 
 init python:
+    import os
+
+    CI_DEPENDENCY_FOLDERS = {
+        "yuri": "Just Yuri",
+        "natsuki": "Just Natsuki",
+    }
+
     def ci_dependency_status(character_name):
-        if character_name in ("yuri", "natsuki"):
-            return "adapter-unavailable"
-        return "unsupported"
+        expected = CI_DEPENDENCY_FOLDERS.get(character_name)
+        if expected is None:
+            return "unsupported"
+
+        root = os.path.join(config.basedir, "dependencies")
+        if not os.path.isdir(root):
+            return "missing-folder"
+
+        try:
+            for entry in os.listdir(root):
+                candidate = os.path.join(root, entry)
+                if os.path.isdir(candidate) and entry.lower() == expected.lower():
+                    return "adapter-unavailable"
+        except Exception:
+            return "check-failed"
+
+        return "missing-folder"
