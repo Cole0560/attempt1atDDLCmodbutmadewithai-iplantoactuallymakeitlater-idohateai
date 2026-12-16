@@ -83,14 +83,6 @@ init python:
             persistent.ci_pending_dependency_route = entry_label
             return "already-installed"
 
-        # Just Yuri and Just Natsuki are mutually exclusive replacements.
-        # Restore the currently active overlay before applying the other one.
-        if active_dependency and active_dependency != settings["id"]:
-            if not ci_restore_dependency(active_dependency):
-                return "switch-restore-error"
-            installed = list(getattr(persistent, "ci_installed_dependencies", []))
-            entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
-
         dependency_dir = ci_find_dependency_folder(settings["folder"])
         if dependency_dir is None:
             return "missing-folder"
@@ -106,6 +98,8 @@ init python:
         except Exception:
             return "invalid-manifest"
 
+        if not isinstance(manifest, dict):
+            return "invalid-manifest"
         if manifest.get("format") != "ddlc-character-integrity-overlay-v1":
             return "invalid-manifest"
         if manifest.get("dependency") != settings["id"]:
@@ -140,6 +134,12 @@ init python:
                 return "invalid-manifest"
 
             plan.append((source, target, backup))
+
+        # Do not disturb the current character integration until the selected
+        # dependency has been found and its complete overlay has been validated.
+        if active_dependency and active_dependency != settings["id"]:
+            if not ci_restore_dependency(active_dependency):
+                return "switch-restore-error"
 
         completed = []
         journal = []
@@ -198,6 +198,9 @@ init python:
 
     def ci_restore_dependency(dependency_id):
         """Restore original files from a previously activated overlay journal."""
+        known_ids = [item["id"] for item in CI_DEPENDENCY_CONFIG.values()]
+        if dependency_id not in known_ids:
+            return False
         journals = dict(getattr(persistent, "ci_dependency_journals", {}))
         journal = journals.get(dependency_id)
         if not isinstance(journal, list):
