@@ -25,7 +25,7 @@ There is intentionally no `game/script.rpy` in this repository, because defining
 - Detects character-file removal and restoration for `monika.chr`, `sayori.chr`, `yuri.chr`, and `natsuki.chr`.
 - Detects added `.chr` files and byte-identical duplicates, including files present at first launch.
 - Automatically infers the Just Monika context when `monika.chr` is the only original character file left, and recognizes a replacement `monika.chr` when its contents match the original Sayori, Yuri, or Natsuki file.
-- Checks folder write access using the operating system's permission API. This is an estimate of whether the directory can be modified; it does not try deleting a character file as a test.
+- Checks directory write/search permissions using the operating system's permission API (write access on Windows; write plus search on POSIX). This is only an estimate of whether files can be removed; it does not try deleting a character file as a test.
 - The first scan makes a recovery copy of the original `monika.chr` in Ren'Py's save directory (when the file is present). If Sayori is selected as the Just Monika replacement, the mod restores this backup and saves a persistent binary-grid corruption effect for the next launch.
 - Folder-restriction history and the Sayori-after-story event are stored persistently across restarts. A folder that is already non-writable on first launch also counts as restricted. Use **Reset mod test flags** in the test console to clear these flags between test runs.
 - The test console can simulate removal, restoration, folder restriction, duplicate data, extra character files, and Just Monika replacement choices. Its Sayori replacement test also runs the Monika recovery-copy step.
