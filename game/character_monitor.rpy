@@ -220,6 +220,7 @@ init python:
         global ci_fs_snapshot, ci_last_write_access, ci_folder_locked
         global ci_ever_locked, ci_character_state, ci_duplicate_signatures
         global ci_character_fingerprints, ci_story_context
+        global ci_handled_monika_fingerprint
 
         current_files = snapshot["files"]
 
