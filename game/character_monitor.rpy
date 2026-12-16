@@ -420,7 +420,7 @@ screen ci_anomaly_menu():
             text "CHARACTER INTEGRITY // TEST CONSOLE" size 26
             text "Story context: [ci_story_context]"
             text "Characters folder writable: [not ci_folder_locked]"
-            text "Folder was ever locked: [ci_ever_locked]"
+            text "Folder was ever locked: [ci_ever_locked or persistent.ci_ever_locked]"
             text "Last event: [ci_last_event or 'none']"
             if ci_monitor_error:
                 text "Monitor warning: [ci_monitor_error]" color "#ff7070"
@@ -456,6 +456,8 @@ screen ci_anomaly_menu():
 
 label ci_event_folder_locked(character=None):
     $ ci_ever_locked = True
+    $ persistent.ci_ever_locked = True
+    $ renpy.save_persistent()
     show screen ci_monika_glitch_overlay
     with hpunch
     m "Why?"
@@ -477,6 +479,7 @@ label ci_event_character_removed(character):
         if ci_story_context == "post_sayori_event":
             $ ci_sayori_was_removed = True
             $ persistent.ci_sayori_was_removed = True
+            $ renpy.save_persistent()
     return
 
 
