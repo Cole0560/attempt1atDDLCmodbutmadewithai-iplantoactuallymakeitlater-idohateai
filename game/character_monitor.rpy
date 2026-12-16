@@ -43,6 +43,16 @@ init python:
         # DDLC stores character files in game/characters/.
         return os.path.join(config.gamedir, "characters")
 
+    def ci_make_directories(path):
+        # Python 2.7 compatibility for the Ren'Py version shipped with classic DDLC.
+        if os.path.isdir(path):
+            return
+        try:
+            os.makedirs(path)
+        except OSError:
+            if not os.path.isdir(path):
+                raise
+
     def ci_monika_backup_path():
         # Keep the recovery copy outside the game install, in Ren'Py's save area.
         save_root = config.savedir or config.basedir
@@ -60,7 +70,7 @@ init python:
                 persistent.ci_monika_backup_path = backup_path
                 return True
 
-            os.makedirs(os.path.dirname(backup_path), exist_ok=True)
+            ci_make_directories(os.path.dirname(backup_path))
             shutil.copy2(monika_data["path"], backup_path)
             persistent.ci_monika_backup_path = backup_path
             renpy.save_persistent()
@@ -81,7 +91,7 @@ init python:
                 return False
 
             target_path = os.path.join(ci_character_directory(), "monika.chr")
-            os.makedirs(os.path.dirname(target_path), exist_ok=True)
+            ci_make_directories(os.path.dirname(target_path))
             shutil.copy2(backup_path, target_path)
             return True
         except Exception as e:
