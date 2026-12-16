@@ -24,11 +24,11 @@ There is intentionally no `game/script.rpy` in this repository, because defining
 - Polls `game/characters/` every 0.75 seconds.
 - Detects character-file removal and restoration for `monika.chr`, `sayori.chr`, `yuri.chr`, and `natsuki.chr`.
 - Detects added `.chr` files and byte-identical duplicates, including files present at first launch.
-- During the Just Monika context, recognizes a replacement `monika.chr` when its contents match the original Sayori, Yuri, or Natsuki file.
+- Automatically infers the Just Monika context when `monika.chr` is the only original character file left, and recognizes a replacement `monika.chr` when its contents match the original Sayori, Yuri, or Natsuki file.
 - Checks folder write access using the operating system's permission API. This is an estimate of whether the directory can be modified; it does not try deleting a character file as a test.
 - The first scan makes a recovery copy of the original `monika.chr` in Ren'Py's save directory (when the file is present). If Sayori is selected as the Just Monika replacement, the mod restores this backup and saves a persistent binary-grid corruption effect for the next launch.
-- Folder-restriction history and the Sayori-after-story event are stored persistently across restarts. A folder that is already non-writable on first launch also counts as restricted.
-- The test console can simulate removal, restoration, folder restriction, duplicate data, extra character files, and Just Monika replacement choices without changing character files.
+- Folder-restriction history and the Sayori-after-story event are stored persistently across restarts. A folder that is already non-writable on first launch also counts as restricted. Use **Reset mod test flags** in the test console to clear these flags between test runs.
+- The test console can simulate removal, restoration, folder restriction, duplicate data, extra character files, and Just Monika replacement choices. Its Sayori replacement test also runs the Monika recovery-copy step.
 
 Monitoring is read-only. The only normal-game write is the deliberate Sayori-replacement recovery: copying the backed-up original `monika.chr` back into `game/characters/`. The backup stays in Ren'Py's save directory. The permission check uses `os.access` as an estimate; the mod does not try deleting a character file to prove that deletion is possible.
 
@@ -43,7 +43,7 @@ The folder monitor cannot determine the narrative chapter just from the file lis
 
 In particular, call `ci_mark_post_sayori_event` after Sayori's route event. This enables the special Sayori restoration scene. If the folder has ever become non-writable before then, the persistent restriction flag prevents that scene.
 
-Without those hooks, the developer console can change the context for testing, but automatic story reactions will use the last context value.
+The Just Monika context can also be inferred when only `monika.chr` remains. Other story contexts still need hooks or can be selected manually in the developer console.
 
 ## Optional Just Yuri / Just Natsuki integrations
 
