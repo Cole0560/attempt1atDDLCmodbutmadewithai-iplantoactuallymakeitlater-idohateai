@@ -1,5 +1,6 @@
 # Character Integrity Monitor
-# All file changes are simulated in memory. No real game files are modified.
+# Character events use simulated state. Optional dependency overlays are installed only
+# when the Just Monika replacement branch explicitly requests Just Yuri or Just Natsuki.
 
 default ci_story_context = "club"
 default ci_character_state = {
@@ -137,7 +138,15 @@ screen ci_anomaly_menu():
             text "Story context: [ci_story_context]"
             text "Virtual folder locked: [ci_folder_locked]"
             text "Last event: [ci_last_event or 'none']"
-            text "These controls change simulated state only." size 16 color "#aaaaaa"
+            text "Character events are simulated; dependency activation is conditional." size 16 color "#aaaaaa"
+            hbox:
+                spacing 10
+                textbutton "Context: Club" action SetVariable("ci_story_context", "club")
+                textbutton "Context: Just Monika" action SetVariable("ci_story_context", "just_monika")
+            hbox:
+                spacing 10
+                textbutton "Context: Early" action SetVariable("ci_story_context", "early")
+                textbutton "Context: After Sayori event" action SetVariable("ci_story_context", "post_sayori_event")
             hbox:
                 spacing 10
                 textbutton "Remove Monika" action Function(ci_queue_remove, "monika")
@@ -203,11 +212,33 @@ label ci_extra_character_entry(character_name):
     return
 
 label ci_replace_monika(character_name):
+    # Dependency mods are consulted ONLY from the Just Monika replacement branch.
+    if ci_story_context != "just_monika":
+        "This replacement event is only available during the Just Monika sequence."
+        return
+
     if character_name == "sayori":
-        "The replacement script attempts to load Sayori's route data."
-        "ERROR: incompatible narrator state."
+        $ ci_character_state["sayori"] = False
+        "Sayori reaches for the narrator controls."
+        s "I can do this. I think I can..."
+        "EXCEPTION: narrator handoff failed."
         $ renpy.full_restart()
-    else:
-        "DEVELOPER NOTE: Install the Just [character_name.capitalize()] mod in the dependencies folder to use this replacement."
-        "The scene is paused until the required dependency is installed."
+        return
+
+    if character_name == "yuri" or character_name == "natsuki":
+        $ ci_dependency_result = ci_activate_dependency(character_name)
+
+        if ci_dependency_result == "installed":
+            "The selected compatibility files have been installed."
+            "The game must restart to load the new script and assets."
+            $ renpy.quit(relaunch=True)
+        elif ci_dependency_result == "already-installed":
+            "The selected Just [character_name.capitalize()] integration is already active."
+            "The replacement sequence can now continue."
+            return
+        else:
+            call ci_dependency_install_note(character_name, ci_dependency_result)
+            return
+
+    "DEVELOPER NOTE: No dependency integration exists for that character."
     return
