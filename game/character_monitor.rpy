@@ -93,7 +93,9 @@ init python:
             backup_path = ci_sayori_backup_path()
 
             if not os.path.isfile(target_path):
-                return False
+                # In the Just Monika section Sayori's file may already be gone.
+                # Treat that as complete when the original backup exists.
+                return os.path.isfile(backup_path)
 
             if not os.path.isfile(backup_path):
                 ci_make_directories(os.path.dirname(backup_path))
@@ -540,7 +542,7 @@ screen ci_anomaly_menu():
             text "Last event: [ci_last_event or 'none']"
             if ci_monitor_error:
                 text "Monitor warning: [ci_monitor_error]" color "#ff7070"
-            text "Shift+K opens this menu. Test buttons change game state only." size 16 color "#aaaaaa"
+            text "Shift+K opens this menu. Sayori replacement removes her live .chr after backing it up." size 16 color "#ffcc88"
 
             hbox:
                 spacing 10
@@ -567,6 +569,7 @@ screen ci_anomaly_menu():
                 textbutton "Replace Monika: Natsuki" action Function(ci_queue_replacement, "natsuki")
                 textbutton "Replace Monika: Sayori" action Function(ci_queue_replacement, "sayori")
 
+            textbutton "Restore Sayori file from backup" action Function(ci_restore_sayori_from_backup)
             textbutton "Reset mod test flags" action Function(ci_reset_test_flags)
             textbutton "Close" action Hide("ci_anomaly_menu")
 
