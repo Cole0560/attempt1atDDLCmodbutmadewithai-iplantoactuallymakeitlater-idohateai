@@ -1,6 +1,7 @@
 # DDLC: Character Integrity
 # Read-only monitor for DDLC's game/characters directory.
-# It never deletes, edits, renames, or changes permissions on game files.
+# The one recovery action copies the backed-up original monika.chr back after
+# the special Sayori replacement event; monitoring itself never edits files.
 
 default ci_story_context = "early"
 default ci_character_state = {
@@ -12,6 +13,7 @@ default ci_character_state = {
 default ci_folder_locked = False
 default ci_ever_locked = False
 default persistent.ci_ever_locked = False
+default persistent.ci_sayori_was_removed = False
 default persistent.ci_monika_binary_corruption = False
 default ci_sayori_was_removed = False
 default ci_monika_recovery_result = None
@@ -474,13 +476,14 @@ label ci_event_character_removed(character):
         $ ci_character_state["sayori"] = False
         if ci_story_context == "post_sayori_event":
             $ ci_sayori_was_removed = True
+            $ persistent.ci_sayori_was_removed = True
     return
 
 
 label ci_event_character_restored(character):
     if character == "sayori":
         $ ci_character_state["sayori"] = True
-        if ci_sayori_was_removed and ci_story_context == "post_sayori_event" and not persistent.ci_ever_locked:
+        if persistent.ci_sayori_was_removed and ci_story_context == "post_sayori_event" and not persistent.ci_ever_locked:
             jump ci_event_sayori_restored
     elif character in CI_CHARACTER_NAMES:
         $ ci_character_state[character] = True
@@ -506,6 +509,8 @@ label ci_event_sayori_restored:
     s "I thought I wouldn't get another chance to see you."
     "The scene continues on a route the original script never planned."
     $ ci_sayori_was_removed = False
+    $ persistent.ci_sayori_was_removed = False
+    $ renpy.save_persistent()
     return
 
 
@@ -572,6 +577,9 @@ label ci_mark_club_story:
 
 label ci_mark_post_sayori_event:
     $ ci_set_context("post_sayori_event")
+    if not ci_character_state.get("sayori", True):
+        $ persistent.ci_sayori_was_removed = True
+        $ renpy.save_persistent()
     return
 
 label ci_mark_just_monika:
