@@ -71,8 +71,17 @@ def main():
                 else:
                     declarations[name] = relative
 
-    if "start" in declarations and declarations["start"] == "game/ci_demo.rpy":
+    if "start" in declarations:
         errors.append("The add-on must not define DDLC's start label.")
+
+    for root, _, filenames in os.walk(GAME):
+        for filename in filenames:
+            if filename.endswith(".rpy"):
+                path = os.path.join(root, filename)
+                with open(path, "r", encoding="utf-8") as handle:
+                    if "_clear_layers" in handle.read():
+                        errors.append("%s uses _clear_layers, which is newer than classic DDLC's Ren'Py 6.99 engine." %
+                                      os.path.relpath(path, ROOT))
 
     required = (
         "ci_monitor_tick",
