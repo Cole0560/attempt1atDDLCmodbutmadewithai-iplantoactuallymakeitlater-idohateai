@@ -16,6 +16,7 @@ default ci_monika_self_aware = True
 default ci_last_event = None
 default ci_monitor_error = None
 default ci_fs_snapshot = None
+default ci_character_fingerprints = {}
 default ci_last_write_access = True
 default ci_pending_events = []
 default ci_duplicate_signatures = []
@@ -135,6 +136,7 @@ init python:
         """Compare current files with the previous poll and queue story events."""
         global ci_fs_snapshot, ci_last_write_access, ci_folder_locked
         global ci_ever_locked, ci_character_state, ci_duplicate_signatures
+        global ci_character_fingerprints
 
         current_files = snapshot["files"]
 
@@ -144,11 +146,33 @@ init python:
             current_names = set(current_files.keys())
 
         if current_files is not None and ci_fs_snapshot is None:
-            # Establish a baseline. Files missing before the first poll are not
-            # treated as player deletions.
+            # Establish the file baseline, but still react to important anomalies
+            # that already exist when the game starts.
             ci_fs_snapshot = dict(current_files)
+            ci_character_fingerprints = dict(
+                (name, data["fingerprint"])
+                for name, data in current_files.items()
+                if data.get("fingerprint")
+            )
+
             for name in CI_CHARACTER_NAMES:
                 ci_character_state[name] = name in current_names
+
+            # A missing Monika at startup is meaningful: the player may have
+            # removed her before launching the game.
+            if "monika" not in current_names:
+                ci_queue_event("remove", "monika")
+
+            # Detect already-present duplicates and additional .chr files.
+            for fingerprint, filenames in snapshot["digests"].items():
+                if len(filenames) > 1:
+                    ci_duplicate_signatures.append(fingerprint)
+                    ci_queue_event("duplicate", filenames[1])
+
+            for name in sorted(current_names - set(CI_CHARACTER_NAMES)):
+                ci_extra_characters.append(current_files[name]["filename"])
+                ci_queue_event("extra", current_files[name]["filename"])
+
         elif current_files is not None:
             previous_names = set(ci_fs_snapshot.keys())
 
@@ -162,6 +186,22 @@ init python:
                 elif not was_present and is_present:
                     ci_queue_event("restore", name)
                     ci_character_state[name] = True
+
+            # During Just Monika, replacing monika.chr with a different
+            # character's original binary data identifies that character.
+            monika_data = current_files.get("monika")
+            if monika_data and monika_data.get("fingerprint"):
+                monika_hash = monika_data["fingerprint"]
+                for replacement_name in ("sayori", "yuri", "natsuki"):
+                    if ci_character_fingerprints.get(replacement_name) == monika_hash:
+                        if ci_story_context == "just_monika":
+                            ci_queue_event("replace_monika", replacement_name)
+                        break
+                else:
+                    old_monika_hash = ci_character_fingerprints.get("monika")
+                    if old_monika_hash and monika_hash != old_monika_hash:
+                        if ci_story_context == "just_monika":
+                            ci_queue_event("replace_monika", "unknown")
 
             # Detect byte-for-byte duplicate .chr files even if the copied
             # file has been renamed. Empty files are ignored.
@@ -183,6 +223,11 @@ init python:
                     ci_queue_event("extra", current_files[name]["filename"])
 
             ci_fs_snapshot = dict(current_files)
+            ci_character_fingerprints = dict(
+                (name, data["fingerprint"])
+                for name, data in current_files.items()
+                if data.get("fingerprint")
+            )
 
         can_modify = snapshot["can_modify"]
         if can_modify is not None:
