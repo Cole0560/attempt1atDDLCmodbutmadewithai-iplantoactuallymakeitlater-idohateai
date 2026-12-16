@@ -28,9 +28,9 @@ There is intentionally no `game/script.rpy` in this repository, because defining
 - Checks directory write/search permissions using the operating system's permission API (write access on Windows; write plus search on POSIX). This is only an estimate of whether files can be removed; it does not try deleting a character file as a test.
 - The first scan makes a recovery copy of the original `monika.chr` in Ren'Py's save directory (when the file is present). If Sayori is selected as the Just Monika replacement, the mod restores this backup and saves a persistent binary-grid corruption effect for the next launch.
 - Folder-restriction history and the Sayori-after-story event are stored persistently across restarts. A folder that is already non-writable on first launch also counts as restricted. Use **Reset mod test flags** in the test console to clear these flags between test runs.
-- The test console can simulate removal, restoration, folder restriction, duplicate data, extra character files, and Just Monika replacement choices. Its Sayori replacement test also runs the Monika recovery-copy step.
+- The test console can simulate removal, restoration, folder restriction, duplicate data, extra character files, and Just Monika replacement choices. Selecting Sayori in the replacement branch backs up Sayori's original file, removes the live copy if it is still present, restores Monika, and closes the game.
 
-Monitoring is read-only. The only normal-game write is the deliberate Sayori-replacement recovery: copying the backed-up original `monika.chr` back into `game/characters/`. The backup stays in Ren'Py's save directory. The permission check uses `os.access` as an estimate; the mod does not try deleting a character file to prove that deletion is possible.
+The monitor itself is read-only. The deliberate Sayori replacement is the exception: it preserves Sayori's original `.chr` in Ren'Py's save directory, removes the live `sayori.chr` if it is still present, restores the backed-up original `monika.chr` into `game/characters/`, then closes the game. A test-menu button can restore Sayori from her backup. The permission check uses `os.access` as an estimate; the mod does not try deleting a character file to prove that deletion is possible.
 
 ## Story-context hooks
 
