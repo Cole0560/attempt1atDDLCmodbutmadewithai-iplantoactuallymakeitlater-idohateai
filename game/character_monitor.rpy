@@ -372,7 +372,10 @@ init python:
             ci_monitor_dispatching = False
 
     def ci_poll():
-        """Poll first, then dispatch one event; folder locks can preempt queued events."""
+        """Poll and dispatch one event; preserve queued events during active interruptions."""
+        if ci_monitor_dispatching:
+            return
+
         snapshot = ci_scan_character_directory()
         if snapshot is not None:
             ci_detect_changes(snapshot)
