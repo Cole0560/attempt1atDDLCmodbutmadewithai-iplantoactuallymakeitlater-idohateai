@@ -1,8 +1,8 @@
-# Character Integrity Monitor
-# Character events use simulated state. Optional dependency overlays are installed only
-# when the Just Monika replacement branch explicitly requests Just Yuri or Just Natsuki.
+# DDLC: Character Integrity
+# Read-only monitor for DDLC's game/characters directory.
+# It never deletes, edits, renames, or changes permissions on game files.
 
-default ci_story_context = "club"
+default ci_story_context = "early"
 default ci_character_state = {
     "monika": True,
     "sayori": True,
@@ -10,22 +10,94 @@ default ci_character_state = {
     "natsuki": True,
 }
 default ci_folder_locked = False
-default ci_seen_duplicates = []
-default ci_extra_characters = []
-default ci_replacement = None
+default ci_ever_locked = False
+default ci_sayori_was_removed = False
+default ci_monika_self_aware = True
 default ci_last_event = None
-default ci_monitor_enabled = True
+default ci_monitor_error = None
+default ci_fs_snapshot = None
+default ci_last_write_access = True
+default ci_pending_events = []
+default ci_duplicate_signatures = []
+default ci_extra_characters = []
+default ci_monitor_dispatching = False
 
 init python:
-    import time
+    import os
+    import hashlib
 
-    CI_POLL_INTERVAL = 0.5
-    CI_KNOWN_CHARACTERS = ("monika", "sayori", "yuri", "natsuki")
+    CI_CHARACTER_NAMES = ("monika", "sayori", "yuri", "natsuki")
+    CI_POLL_INTERVAL = 0.75
 
-    # Snapshot represents the virtual character directory, not the OS filesystem.
-    ci_virtual_snapshot = dict((name, True) for name in CI_KNOWN_CHARACTERS)
-    ci_pending_events = []
-    ci_last_poll = 0.0
+    def ci_set_context(context_name):
+        """Call this from story labels as the story advances."""
+        global ci_story_context
+        ci_story_context = context_name
+
+    def ci_character_directory():
+        # DDLC stores character files in game/characters/.
+        return os.path.join(config.gamedir, "characters")
+
+    def ci_scan_character_directory():
+        """Return a read-only snapshot of .chr files and directory write access."""
+        global ci_monitor_error
+
+        directory = ci_character_directory()
+        if not os.path.isdir(directory):
+            ci_monitor_error = "Characters folder was not found."
+            return None
+
+        files = {}
+        digest_map = {}
+
+        try:
+            entries = os.listdir(directory)
+        except Exception as e:
+            ci_monitor_error = "Cannot list characters folder: %s" % e
+            return None
+
+        for filename in entries:
+            full_path = os.path.join(directory, filename)
+            if not os.path.isfile(full_path):
+                continue
+
+            stem, extension = os.path.splitext(filename)
+            if extension.lower() != ".chr":
+                continue
+
+            key = stem.lower()
+            try:
+                digest = hashlib.sha256()
+                with open(full_path, "rb") as handle:
+                    while True:
+                        chunk = handle.read(65536)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                fingerprint = digest.hexdigest()
+            except Exception:
+                fingerprint = None
+
+            files[key] = {
+                "filename": filename,
+                "path": full_path,
+                "fingerprint": fingerprint,
+            }
+
+            if fingerprint:
+                digest_map.setdefault(fingerprint, []).append(filename)
+
+        try:
+            can_modify = os.access(directory, os.W_OK | os.X_OK)
+        except Exception:
+            can_modify = None
+
+        ci_monitor_error = None
+        return {
+            "files": files,
+            "digests": digest_map,
+            "can_modify": can_modify,
+        }
 
     def ci_queue_event(kind, character=None, payload=None):
         ci_pending_events.append({
@@ -33,71 +105,6 @@ init python:
             "character": character,
             "payload": payload or {},
         })
-
-    def ci_set_context(context):
-        global ci_story_context
-        ci_story_context = context
-
-    def ci_poll():
-        """Process queued virtual directory events at a steady interval."""
-        global ci_last_poll, ci_last_event
-
-        now = time.time()
-        if now - ci_last_poll < CI_POLL_INTERVAL:
-            return
-        ci_last_poll = now
-
-        while ci_pending_events:
-            event = ci_pending_events.pop(0)
-            ci_handle_event(event["kind"], event["character"], event["payload"])
-
-    def ci_handle_event(kind, character=None, payload=None):
-        global ci_folder_locked, ci_last_event, ci_replacement
-        payload = payload or {}
-        ci_last_event = kind
-
-        if kind == "remove" and character in ci_character_state:
-            ci_character_state[character] = False
-            ci_virtual_snapshot[character] = False
-            if character == "monika":
-                renpy.call_in_new_context("ci_monika_removed")
-            elif character == "sayori" and ci_story_context == "post_sayori_event":
-                renpy.call_in_new_context("ci_sayori_restored_scene")
-            return
-
-        if kind == "restore" and character in ci_character_state:
-            was_present = ci_character_state[character]
-            ci_character_state[character] = True
-            ci_virtual_snapshot[character] = True
-            if character == "sayori" and not was_present and ci_story_context == "post_sayori_event":
-                renpy.call_in_new_context("ci_sayori_restored_scene")
-            return
-
-        if kind == "lock":
-            ci_folder_locked = True
-            renpy.call_in_new_context("ci_monika_interruption")
-            return
-
-        if kind == "unlock":
-            ci_folder_locked = False
-            return
-
-        if kind == "duplicate" and character:
-            # Record an anomaly; never create a second character object.
-            ci_seen_duplicates.append(character)
-            renpy.call_in_new_context("ci_duplicate_crash")
-            return
-
-        if kind == "extra" and character:
-            ci_extra_characters.append(character)
-            if ci_story_context == "club":
-                renpy.call_in_new_context("ci_extra_character_entry", character)
-            return
-
-        if kind == "replace_monika" and character:
-            ci_replacement = character
-            renpy.call_in_new_context("ci_replace_monika", character)
-            return
 
     def ci_queue_remove(character):
         ci_queue_event("remove", character)
@@ -112,129 +119,298 @@ init python:
         ci_queue_event("duplicate", character)
 
     def ci_queue_extra(filename):
-        # The visible character name is derived from the supplied filename.
-        name = filename.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-        ci_queue_event("extra", name)
+        ci_queue_event("extra", filename)
 
     def ci_queue_replacement(character):
         ci_queue_event("replace_monika", character)
 
+    def ci_detect_changes(snapshot):
+        """Compare current files with the previous poll and queue story events."""
+        global ci_fs_snapshot, ci_last_write_access, ci_folder_locked
+        global ci_ever_locked, ci_character_state, ci_duplicate_signatures
+
+        current_files = snapshot["files"]
+        current_names = set(current_files.keys())
+
+        if ci_fs_snapshot is None:
+            # Establish a baseline. Files missing before the first poll are not
+            # treated as player deletions.
+            ci_fs_snapshot = dict(current_files)
+            for name in CI_CHARACTER_NAMES:
+                ci_character_state[name] = name in current_names
+        else:
+            previous_names = set(ci_fs_snapshot.keys())
+
+            for name in CI_CHARACTER_NAMES:
+                was_present = name in previous_names
+                is_present = name in current_names
+
+                if was_present and not is_present:
+                    ci_queue_event("remove", name)
+                    ci_character_state[name] = False
+                elif not was_present and is_present:
+                    ci_queue_event("restore", name)
+                    ci_character_state[name] = True
+
+            # Detect byte-for-byte duplicate .chr files even if the copied
+            # file has been renamed. Empty files are ignored.
+            for fingerprint, filenames in snapshot["digests"].items():
+                if len(filenames) > 1 and fingerprint not in ci_duplicate_signatures:
+                    ci_duplicate_signatures.append(fingerprint)
+                    ci_queue_event("duplicate", filenames[1])
+
+            duplicated_names = set()
+            for fingerprint, filenames in snapshot["digests"].items():
+                if len(filenames) > 1:
+                    for filename in filenames:
+                        duplicated_names.add(os.path.splitext(filename)[0].lower())
+
+            # Any new, non-duplicate .chr file becomes an extra character.
+            for name in sorted(current_names - previous_names):
+                if name not in CI_CHARACTER_NAMES and name not in duplicated_names:
+                    ci_extra_characters.append(current_files[name]["filename"])
+                    ci_queue_event("extra", current_files[name]["filename"])
+
+            ci_fs_snapshot = dict(current_files)
+
+        can_modify = snapshot["can_modify"]
+        if can_modify is not None:
+            ci_folder_locked = not can_modify
+            if ci_last_write_access and not can_modify:
+                ci_ever_locked = True
+                ci_queue_event("lock")
+            ci_last_write_access = can_modify
+
+    def ci_dispatch_event(event):
+        """Run one queued event in a new context from the overlay screen."""
+        global ci_monitor_dispatching, ci_last_event
+
+        if ci_monitor_dispatching:
+            return
+
+        kind = event.get("kind")
+        character = event.get("character")
+        ci_last_event = kind
+
+        labels = {
+            "remove": "ci_event_character_removed",
+            "restore": "ci_event_character_restored",
+            "lock": "ci_event_folder_locked",
+            "duplicate": "ci_event_duplicate_character",
+            "extra": "ci_event_extra_character",
+            "replace_monika": "ci_replace_monika",
+        }
+
+        label = labels.get(kind)
+        if not label:
+            return
+
+        ci_monitor_dispatching = True
+        try:
+            renpy.call_in_new_context(label, character)
+        finally:
+            ci_monitor_dispatching = False
+
+    def ci_poll():
+        """Poll the real character folder; all filesystem operations are read-only."""
+        if ci_pending_events:
+            ci_dispatch_event(ci_pending_events.pop(0))
+            return
+
+        snapshot = ci_scan_character_directory()
+        if snapshot is None:
+            return
+
+        ci_detect_changes(snapshot)
+        if ci_pending_events:
+            ci_dispatch_event(ci_pending_events.pop(0))
+
+    # Add the poller without replacing DDLC's original start label or screens.
+    if "ci_monitor_tick" not in config.overlay_screens:
+        config.overlay_screens.append("ci_monitor_tick")
+
+
+transform ci_glitch_jitter:
+    xoffset 2
+    yoffset -1
+    linear 0.045 xoffset -3 yoffset 2
+    linear 0.045 xoffset 1 yoffset -2
+    repeat
+
+
 screen ci_monitor_tick():
-    zorder 200
-    if ci_monitor_enabled:
-        timer 0.25 repeat True action Function(ci_poll)
+    timer CI_POLL_INTERVAL repeat True action Function(ci_poll)
+    key "shift_K" action Show("ci_anomaly_menu")
+
+
+screen ci_monika_glitch_overlay():
+    zorder 1000
+    text "MONIKA" xalign 0.5 yalign 0.28 size 64 color "#ffffff" at ci_glitch_jitter
+    text "WHY?" xalign 0.5 yalign 0.42 size 76 color "#ff3030" at ci_glitch_jitter
+
 
 screen ci_anomaly_menu():
     tag menu
     modal True
+
     frame:
         xalign 0.5
         yalign 0.5
-        xsize 760
+        xsize 820
         padding (28, 24)
+
         vbox:
             spacing 12
             text "CHARACTER INTEGRITY // TEST CONSOLE" size 26
             text "Story context: [ci_story_context]"
-            text "Virtual folder locked: [ci_folder_locked]"
+            text "Characters folder writable: [not ci_folder_locked]"
+            text "Folder was ever locked: [ci_ever_locked]"
             text "Last event: [ci_last_event or 'none']"
-            text "Character events are simulated; dependency activation is conditional." size 16 color "#aaaaaa"
-            hbox:
-                spacing 10
-                textbutton "Context: Club" action SetVariable("ci_story_context", "club")
-                textbutton "Context: Just Monika" action SetVariable("ci_story_context", "just_monika")
+            if ci_monitor_error:
+                text "Monitor warning: [ci_monitor_error]" color "#ff7070"
+            text "Shift+K opens this menu. Test buttons change game state only." size 16 color "#aaaaaa"
+
             hbox:
                 spacing 10
                 textbutton "Context: Early" action SetVariable("ci_story_context", "early")
+                textbutton "Context: Club" action SetVariable("ci_story_context", "club")
                 textbutton "Context: After Sayori event" action SetVariable("ci_story_context", "post_sayori_event")
+                textbutton "Context: Just Monika" action SetVariable("ci_story_context", "just_monika")
+
             hbox:
                 spacing 10
-                textbutton "Remove Monika" action Function(ci_queue_remove, "monika")
-                textbutton "Remove Sayori" action Function(ci_queue_remove, "sayori")
+                textbutton "Simulate Monika removal" action Function(ci_queue_remove, "monika")
+                textbutton "Simulate Sayori removal" action Function(ci_queue_remove, "sayori")
+                textbutton "Simulate Sayori restore" action Function(ci_queue_restore, "sayori")
+
             hbox:
                 spacing 10
-                textbutton "Restore Sayori" action Function(ci_queue_restore, "sayori")
-                textbutton "Lock folder" action Function(ci_queue_lock)
-                textbutton "Unlock folder" action Function(ci_queue_event, "unlock")
-            hbox:
-                spacing 10
-                textbutton "Duplicate Yuri" action Function(ci_queue_duplicate, "yuri")
-                textbutton "Add mystery.chr" action Function(ci_queue_extra, "mystery.chr")
+                textbutton "Simulate folder lock" action Function(ci_queue_lock)
+                textbutton "Simulate duplicate Yuri" action Function(ci_queue_duplicate, "yuri")
+                textbutton "Simulate mystery.chr" action Function(ci_queue_extra, "mystery.chr")
+
             hbox:
                 spacing 10
                 textbutton "Replace Monika: Yuri" action Function(ci_queue_replacement, "yuri")
                 textbutton "Replace Monika: Natsuki" action Function(ci_queue_replacement, "natsuki")
                 textbutton "Replace Monika: Sayori" action Function(ci_queue_replacement, "sayori")
-            textbutton "Close" action Return()
 
-label ci_monika_interruption:
-    # Overlay-style interruption is staged above the current narration.
-    show monika at truecenter
-    with vpunch
+            textbutton "Close" action Hide("ci_anomaly_menu")
+
+
+label ci_event_folder_locked(character=None):
+    $ ci_ever_locked = True
+    show screen ci_monika_glitch_overlay
+    with hpunch
     m "Why?"
     m "Why are you trying to keep me out?"
-    hide monika
-    "The room settles. Something in the story has changed."
+    hide screen ci_monika_glitch_overlay
+    $ ci_monika_self_aware = False
+    $ ci_story_context = "post_monika_interruption"
+    "Monika disappears. The story continues without her awareness."
     return
 
-label ci_monika_removed:
+
+label ci_event_character_removed(character):
+    if character == "monika":
+        $ ci_character_state["monika"] = False
+        jump ci_event_monika_removed
+
+    if character == "sayori":
+        $ ci_character_state["sayori"] = False
+        $ ci_sayori_was_removed = True
+    return
+
+
+label ci_event_character_restored(character):
+    if character == "sayori":
+        $ ci_character_state["sayori"] = True
+        if ci_sayori_was_removed and ci_story_context == "post_sayori_event" and not ci_ever_locked:
+            jump ci_event_sayori_restored
+    elif character in CI_CHARACTER_NAMES:
+        $ ci_character_state[character] = True
+    return
+
+
+label ci_event_monika_removed:
     if ci_story_context == "early":
-        "The script searches for its narrator."
-        "A new voice tries to take control, but the handoff fails."
-        s "I... I don't know what this command is supposed to do..."
+        "The script looks for someone to take Monika's place."
+        s "I... I think I can control this."
+        s "Wait. That's not the command I meant to run..."
         "EXCEPTION: narrator handoff failed."
+        $ renpy.quit()
         return
-    "The game notices that Monika is missing."
-    "The remaining characters do not understand what has changed."
+
+    "Monika's character file is missing."
+    "The game continues, but the story has lost its intended narrator."
     return
 
-label ci_sayori_restored_scene:
-    show sayori at truecenter
-    with dissolve
+
+label ci_event_sayori_restored:
     s "I missed you so much..."
-    s "I thought I wouldn't get another chance to say that."
+    s "I thought I wouldn't get another chance to see you."
     "The scene continues on a route the original script never planned."
+    $ ci_sayori_was_removed = False
     return
 
-label ci_duplicate_crash:
-    "TRACEBACK: duplicate character identity detected."
-    "The story cannot decide which instance should own this scene."
-    "The prototype is stopping this run safely."
-    $ renpy.full_restart()
 
-label ci_extra_character_entry(character_name):
-    "A new file has appeared: [character_name]."
-    show expression Solid("#000000") as anomaly_bg
-    with hpunch
-    "A stranger rushes into the club, lets out a startled scream, and collapses."
-    hide anomaly_bg
-    "The script has no dialogue or route data for this character."
+label ci_event_duplicate_character(character):
+    "TRACEBACK:"
+    "Duplicate character data detected: [character].chr"
+    "The game cannot decide which character instance owns this scene."
+    $ renpy.quit()
     return
 
-label ci_replace_monika(character_name):
-    # Dependency mods are consulted ONLY from the Just Monika replacement branch.
+
+label ci_event_extra_character(filename):
+    if ci_story_context == "club":
+        "A new character file has appeared: [filename]."
+        "Someone rushes into the club, screams, and collapses."
+        "The script has no route data for this character."
+    return
+
+
+label ci_replace_monika(character):
     if ci_story_context != "just_monika":
-        "This replacement event is only available during the Just Monika sequence."
+        "This replacement event only occurs during the Just Monika sequence."
         return
 
-    if character_name == "sayori":
+    if character == "sayori":
         $ ci_character_state["sayori"] = False
         "Sayori reaches for the narrator controls."
         s "I can do this. I think I can..."
         "EXCEPTION: narrator handoff failed."
-        $ renpy.full_restart()
+        $ renpy.quit()
         return
 
-    if character_name == "yuri" or character_name == "natsuki":
-        $ ci_dependency_result = ci_activate_dependency(character_name)
+    if character == "yuri":
+        "DEVELOPER NOTE: The Just Yuri adapter is not included in this runnable core build."
+        "No third-party files were changed."
+        return
 
-        if ci_dependency_result == "installed" or ci_dependency_result == "already-installed":
-            "The selected Just [character_name.capitalize()] integration is ready."
-            "Restarting to load its scripts and resume its entry route."
-            $ renpy.quit(relaunch=True)
-        else:
-            call ci_dependency_install_note(character_name, ci_dependency_result)
-            return
+    if character == "natsuki":
+        "DEVELOPER NOTE: The Just Natsuki adapter is not included in this runnable core build."
+        "No third-party files were changed."
+        return
 
-    "DEVELOPER NOTE: No dependency integration exists for that character."
+    "DEVELOPER NOTE: No character integration exists for that selection."
+    return
+
+
+# Story integration points. Add a call to ci_set_context("post_sayori_event")
+# at the appropriate point in the host DDLC story to enable the Sayori restore branch.
+label ci_mark_early_story:
+    $ ci_set_context("early")
+    return
+
+label ci_mark_club_story:
+    $ ci_set_context("club")
+    return
+
+label ci_mark_post_sayori_event:
+    $ ci_set_context("post_sayori_event")
+    return
+
+label ci_mark_just_monika:
+    $ ci_set_context("just_monika")
     return
