@@ -43,7 +43,7 @@ Call the relevant label from the corresponding existing DDLC story section. In p
 
 ## Optional Just Yuri / Just Natsuki integrations
 
-These integrations are not implemented yet. The current build displays a developer note if either replacement is selected and does not copy or modify any third-party files.
+These integrations are not implemented yet. The current build checks for a folder named Just Yuri or Just Natsuki under the game's dependencies/ directory when that character is selected, then displays a developer note. It does not copy or modify any third-party files.
 
 The official Just Natsuki manual installation instructions describe a complete DDLC installation update (including game/, lib/, and update/ contents), not a small plug-in directory. That is not safe to merge automatically into another running mod without a release-specific compatibility adapter. See the official project's installation notes: https://github.com/Just-Natsuki-Team/NatsukiModDev
 
