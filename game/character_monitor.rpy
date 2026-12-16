@@ -209,7 +209,7 @@ init python:
         """Compare current files with the previous poll and queue story events."""
         global ci_fs_snapshot, ci_last_write_access, ci_folder_locked
         global ci_ever_locked, ci_character_state, ci_duplicate_signatures
-        global ci_character_fingerprints
+        global ci_character_fingerprints, ci_story_context
 
         current_files = snapshot["files"]
 
@@ -217,6 +217,14 @@ init python:
         # below, but do not mistake an unreadable directory for mass deletion.
         if current_files is not None:
             current_names = set(current_files.keys())
+
+            # In Just Monika, the original game has removed the other three
+            # character files. This gives the monitor a filesystem-based
+            # context signal even before a story hook has been installed.
+            if ci_story_context == "early" and "monika" in current_names:
+                other_characters = set(("sayori", "yuri", "natsuki"))
+                if not (current_names & other_characters):
+                    ci_story_context = "just_monika"
 
         if current_files is not None and ci_fs_snapshot is None:
             # Establish the file baseline, but still react to important anomalies
