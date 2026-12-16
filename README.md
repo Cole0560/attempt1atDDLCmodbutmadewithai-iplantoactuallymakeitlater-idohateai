@@ -1,75 +1,62 @@
 # DDLC: Character Integrity
 
-A Ren'Py fourth-wall-breaking DDLC horror mod prototype.
+A Ren'Py/DDLC mod prototype. This repository is a mod source package, not a complete standalone game.
 
-## Optional integrations (conditional, not global dependencies)
+## Can I run it?
 
-- Just Yuri
-- Just Natsuki
+You can test the core mod by adding the three .rpy files from the game folder to a compatible desktop DDLC installation's existing game folder. Do not replace the original script.rpy, scripts.rpa, options.rpy, or other base-game files.
 
-Neither mod is loaded or required during normal gameplay. The bridge checks for a dependency **only when the player selects that character as Monika's replacement during the Just Monika sequence**.
+This project does not contain DDLC's game assets, executable, Ren'Py runtime, or original story. It cannot be launched by itself.
 
-- Select Yuri during Just Monika: look for Just Yuri in `dependencies/Just Yuri/`, then apply only its declared compatibility overlay.
-- Select Natsuki during Just Monika: look for Just Natsuki in `dependencies/Just Natsuki/`, then apply only its declared compatibility overlay.
-- Select Sayori: run the Sayori-specific failed handoff/crash event. It does not load either dependency.
-- Any other story event: neither Just Yuri nor Just Natsuki is consulted.
+## Current core features
 
-## Dependency integration package
+- Polls the real game/characters directory every 0.75 seconds.
+- Detects removal/restoration of monika.chr, sayori.chr, yuri.chr, and natsuki.chr.
+- Checks whether the characters directory appears writable using read-only permission checks.
+- Detects byte-identical .chr copies under different names.
+- Detects newly added, non-duplicate .chr files.
+- Runs story reactions in a new Ren'Py context.
+- Press Shift+K during gameplay to open a developer test menu.
 
-The extracted dependency itself belongs under the game's `dependencies/` folder. To merge safely into this modded DDLC install, the dependency also needs a Character Integrity compatibility overlay:
+All monitoring is read-only. The mod never deletes, modifies, renames, or changes permissions on real character files.
 
-```text
-DDLC/
-├── game/
-│   ├── character_monitor.rpy
-│   └── ci_dependency_bridge.rpy
-└── dependencies/
-    ├── Just Yuri/
-    │   └── character_integrity_overlay/
-    │       ├── ci_overlay.json
-    │       └── files/...
-    └── Just Natsuki/
-        └── character_integrity_overlay/
-            ├── ci_overlay.json
-            └── files/...
-```
+## Install into an existing DDLC copy
 
-The manifest format is `ddlc-character-integrity-overlay-v1`. Each entry maps a file within the overlay to a destination relative to DDLC's `game/` directory. The bridge validates paths, backs up overwritten files in `game/.character_integrity_backups/`, and rolls back files changed by a failed copy attempt. It never copies an entire standalone mod folder wholesale.
+1. Make a backup copy of your DDLC folder.
+2. Copy character_monitor.rpy, ci_dependency_bridge.rpy, and script.rpy from this repository's game folder into the existing DDLC game folder.
+3. Keep the existing DDLC files. In particular, do not overwrite the original game's script.rpy or scripts.rpa.
+4. Launch DDLC normally.
+5. During gameplay, press Shift+K to open the test console.
 
-Example:
+The extra script.rpy in this mod contains only a uniquely named test label; it does not define or replace DDLC's start label.
 
-```json
-{
-  "format": "ddlc-character-integrity-overlay-v1",
-  "dependency": "just_yuri",
-  "entry_label": "just_yuri_character_integrity_entry",
-  "files": [
-    {
-      "source": "files/yuri_integration.rpy",
-      "target": "yuri_integration.rpy"
-    }
-  ]
-}
-```
+## Story-context hooks
 
-For Just Natsuki, set `dependency` to `just_natsuki` and supply its own `entry_label`. The entry label must be defined by the overlay after it is copied. The `source` path is relative to `character_integrity_overlay/`; `target` is relative to the game's `game/` folder. After copying, the game restarts and resumes the dependency's declared entry label.
+The monitor cannot infer every point in DDLC's story from the character folder alone. The host story needs to set the context at key transitions. The helper labels are:
 
-**Compatibility caveat:** A normal standalone Just Yuri or Just Natsuki release is not automatically a merge-ready overlay. The actual overlay file list and integration scripts must be authored and tested against the specific releases being supported. The repository currently provides the conditional loader/installer framework, not those third-party compatibility patches.
+- ci_mark_early_story
+- ci_mark_club_story
+- ci_mark_post_sayori_event
+- ci_mark_just_monika
 
-## Prototype mechanics
+Call the relevant label from the corresponding existing DDLC story section. In particular, call ci_mark_post_sayori_event at the point after Sayori's route event to enable the special restoration scene. If the directory has ever become non-writable before that point, the special restoration branch is suppressed.
 
-- Simulated character removal/restoration, folder-lock interruption, duplicate detection, extra-character events, and story-context reactions.
-- Dependency activation is isolated to the Just Monika replacement branch.
-- A developer test menu can switch between Club, Early, After Sayori Event, and Just Monika contexts.
+## Optional Just Yuri / Just Natsuki integrations
 
-## Setup
+These integrations are not implemented yet. The current build displays a developer note if either replacement is selected and does not copy or modify any third-party files.
 
-1. Use a compatible DDLC/Ren'Py mod project.
-2. Copy the files in `game/` into that project's `game/` folder, merging rather than blindly replacing existing core scripts.
-3. Put extracted Just Yuri and Just Natsuki folders under the install's `dependencies/` directory only when you intend to test those replacement choices.
-4. Add the matching compatibility overlay package.
-5. Test on a disposable copy of the game first.
+The official Just Natsuki manual installation instructions describe a complete DDLC installation update (including game/, lib/, and update/ contents), not a small plug-in directory. That is not safe to merge automatically into another running mod without a release-specific compatibility adapter. See the official project's installation notes: https://github.com/Just-Natsuki-Team/NatsukiModDev
 
-## Status
+A compatible adapter must be developed and tested against a particular release before the game can safely activate it.
 
-Early prototype. Full story routing, authentic Just Yuri/Just Natsuki compatibility patches, custom visuals/audio, and comprehensive rollback/uninstall support remain to be completed.
+## Known limitations
+
+- This is a core prototype, not the complete story mod.
+- The Monika interruption currently uses a text glitch overlay; custom character sprites, the run-in animation, and actual dialogue-box z-fighting are not included.
+- Context hooks must be inserted into the host story at the correct moments.
+- The dependency integrations are placeholders.
+- A real Ren'Py launch test still needs to be run against the target DDLC and Ren'Py versions.
+
+## Testing
+
+The developer console lets you simulate character-file events without changing files. To test real detection, use a disposable copy of the game and make changes only to that test copy's game/characters folder while the game is closed or running as appropriate.
