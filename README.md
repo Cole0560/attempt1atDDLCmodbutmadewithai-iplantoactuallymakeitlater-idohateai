@@ -1,62 +1,68 @@
 # DDLC: Character Integrity
 
-A Ren'Py/DDLC mod prototype. This repository is a mod source package, not a complete standalone game.
+A Ren'Py/DDLC mod prototype. This repository is a source add-on, not a complete standalone game.
 
 ## Can I run it?
 
-You can test the core mod by adding the .rpy files from the game folder to a compatible desktop DDLC installation's existing game folder. Do not replace the original script.rpy, scripts.rpa, options.rpy, or other base-game files.
+**The core monitor can be tested inside an existing desktop DDLC 1.1.x installation.** This repository does not contain DDLC's executable, assets, Ren'Py runtime, or archived original story, so it cannot launch by itself. I have not run the project inside the Ren'Py launcher yet.
 
-This project does not contain DDLC's game assets, executable, Ren'Py runtime, or original story. It cannot be launched by itself.
+## Install into a test copy
 
-## Current core features
+1. Make a backup copy of an existing DDLC installation.
+2. Copy these files from this repository's `game/` folder into the test installation's existing `game/` folder:
+   - `character_monitor.rpy`
+   - `ci_dependency_bridge.rpy`
+   - `ci_demo.rpy` (optional; adds a uniquely named test route)
+3. **Do not copy or replace** the original `script.rpy`, `scripts.rpa`, `options.rpy`, or any other base-game file.
+4. Launch the original DDLC executable.
+5. During gameplay, press **Shift+K** to open the Character Integrity test console.
 
-- Polls the real game/characters directory every 0.75 seconds.
-- Detects removal/restoration of monika.chr, sayori.chr, yuri.chr, and natsuki.chr.
-- Checks whether the characters directory appears writable using read-only permission checks.
-- Detects byte-identical, non-empty .chr copies under different names.
-- Detects newly added, non-duplicate .chr files.
-- Runs story reactions in a new Ren'Py context.
-- Press Shift+K during gameplay to open a developer test menu.
+There is intentionally no `game/script.rpy` in this repository, because defining a second `label start` or replacing the original story would make this add-on conflict with DDLC.
 
-All monitoring is read-only. The mod never deletes, modifies, renames, or changes permissions on real character files.
+## What works in this prototype
 
-## Install into an existing DDLC copy
+- Polls `game/characters/` every 0.75 seconds.
+- Detects character-file removal and restoration for `monika.chr`, `sayori.chr`, `yuri.chr`, and `natsuki.chr`.
+- Detects added `.chr` files and byte-identical duplicates, including files present at first launch.
+- During the Just Monika context, recognizes a replacement `monika.chr` when its contents match the original Sayori, Yuri, or Natsuki file.
+- Checks folder write access using the operating system's permission API. This is an estimate of whether the directory can be modified; it does not try deleting a character file as a test.
+- The first scan makes a recovery copy of the original `monika.chr` in Ren'Py's save directory. If Sayori is selected as the Just Monika replacement, the mod restores this backup and saves a persistent binary-grid corruption effect for the next launch.
+- Folder-restriction history and the Sayori-after-story event are stored persistently across restarts.
+- The test console can simulate removal, restoration, folder restriction, duplicate data, extra character files, and Just Monika replacement choices without changing character files.
 
-1. Make a backup copy of your DDLC folder.
-2. Copy character_monitor.rpy and ci_dependency_bridge.rpy from this repository's game folder into the existing DDLC game folder.
-3. Do not copy or replace the original game's script.rpy, scripts.rpa, options.rpy, or other core files.
-4. Launch DDLC normally.
-5. During gameplay, press Shift+K to open the test console.
-
-An optional manual test label is in ci_demo.rpy. It has a unique label name and does not replace DDLC's start label.
+Monitoring is read-only. The only normal-game write is the deliberate Sayori-replacement recovery: copying the backed-up original `monika.chr` back into `game/characters/`. The backup stays in Ren'Py's save directory.
 
 ## Story-context hooks
 
-The monitor cannot infer every point in DDLC's story from the character folder alone. The host story needs to set the context at key transitions. The helper labels are:
+The folder monitor cannot determine the narrative chapter just from the file list. The host story needs to call these labels at the correct transitions:
 
-- ci_mark_early_story
-- ci_mark_club_story
-- ci_mark_post_sayori_event
-- ci_mark_just_monika
+- `ci_mark_early_story`
+- `ci_mark_club_story`
+- `ci_mark_post_sayori_event`
+- `ci_mark_just_monika`
 
-Call the relevant label from the corresponding existing DDLC story section. In particular, call ci_mark_post_sayori_event at the point after Sayori's route event to enable the special restoration scene. If the directory has ever become non-writable before that point, the special restoration branch is suppressed.
+In particular, call `ci_mark_post_sayori_event` after Sayori's route event. This enables the special Sayori restoration scene. If the folder has ever become non-writable before then, the persistent restriction flag prevents that scene.
+
+Without those hooks, the developer console can change the context for testing, but automatic story reactions will use the last context value.
 
 ## Optional Just Yuri / Just Natsuki integrations
 
-These integrations are not implemented yet. The current build checks for a folder named Just Yuri or Just Natsuki under the game's dependencies/ directory when that character is selected, then displays a developer note. It does not copy or modify any third-party files.
+These mods are not loaded during normal gameplay. The current prototype checks for a folder named `Just Yuri` or `Just Natsuki` under the game's `dependencies/` directory only when that character is selected during the Just Monika context. It then displays whether the folder is missing or found-but-not-yet-integrated.
 
-The official Just Natsuki manual installation instructions describe a complete DDLC installation update (including game/, lib/, and update/ contents), not a small plug-in directory. That is not safe to merge automatically into another running mod without a release-specific compatibility adapter. See the official project's installation notes: https://github.com/Just-Natsuki-Team/NatsukiModDev
+**Their actual integrations are not implemented.** Just Natsuki's official manual instructions install a complete game update by copying its `game/`, `lib/`, and `update/` contents into a fresh DDLC installation, replacing files. That is not a safe plug-in overlay for an already modified game. Just Yuri has its own submod metadata conventions, but those also need a version-specific adapter. See the current project documentation: [Just Natsuki installation notes](https://github.com/Just-Natsuki-Team/NatsukiModDev) and [Just Yuri submod metadata example](https://github.com/Inui-senpai/JustYuri/blob/main/game/docs/submods/Setting%20Up%20Modinfo.txt).
 
-A compatible adapter must be developed and tested against a particular release before the game can safely activate it.
+No third-party files are copied or overwritten by this prototype.
 
 ## Known limitations
 
-- This is a core prototype, not the complete story mod.
-- The Monika interruption currently uses a text glitch overlay; custom character sprites, the run-in animation, and actual dialogue-box z-fighting are not included.
-- Context hooks must be inserted into the host story at the correct moments.
-- The dependency integrations are placeholders.
-- A real Ren'Py launch test still needs to be run against the target DDLC and Ren'Py versions.
+- This is a core technical prototype, not the finished story mod.
+- Folder write access is approximated with `os.access`; it cannot guarantee that every individual file can be deleted under all ACL/security configurations.
+- The Monika interruption is a glitch-text overlay, not yet a full sprite run-in with real dialogue-box z-fighting.
+- The story-context hooks still need to be added to the original DDLC story at the appropriate points.
+- Just Yuri and Just Natsuki adapters and their replacement routes are not complete.
+- The raw binary-grid corruption is a persistent visual overlay; the original `.chr` file is restored from a backup, rather than being damaged.
+- A real Ren'Py parse-and-launch test remains necessary on the target DDLC/Ren'Py release.
 
-## Testing
+## Test safely
 
-The developer console lets you simulate character-file events without changing files. To test real detection, use a disposable copy of the game and make changes only to that test copy's game/characters folder while the game is closed or running as appropriate.
+Use a disposable copy of DDLC. The developer console can exercise the story events without touching character files. To test actual detection, make changes only in that copy's `game/characters/` folder.
