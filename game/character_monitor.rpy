@@ -226,16 +226,11 @@ init python:
             ci_monitor_dispatching = False
 
     def ci_poll():
-        """Poll the real character folder; all filesystem operations are read-only."""
-        if ci_pending_events:
-            ci_dispatch_event(ci_pending_events.pop(0))
-            return
-
+        """Poll first, then dispatch one event; folder locks can preempt queued events."""
         snapshot = ci_scan_character_directory()
-        if snapshot is None:
-            return
+        if snapshot is not None:
+            ci_detect_changes(snapshot)
 
-        ci_detect_changes(snapshot)
         if ci_pending_events:
             ci_dispatch_event(ci_pending_events.pop(0))
 
