@@ -66,3 +66,5 @@ No third-party files are copied or overwritten by this prototype.
 ## Test safely
 
 Use a disposable copy of DDLC. The developer console can exercise the story events without touching character files. To test actual detection, make changes only in that copy's `game/characters/` folder.
+
+From a clone of this repository, run `python tools/check_rpy.py` to compile the Python blocks and check the add-on's labels/screens for duplicate names. This is a static source check, not a substitute for the Ren'Py launcher lint or an in-game test.
