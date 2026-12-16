@@ -537,7 +537,7 @@ screen ci_anomaly_menu():
             spacing 12
             text "CHARACTER INTEGRITY // TEST CONSOLE" size 26
             text "Story context: [ci_story_context]"
-            text "Characters folder writable: [not ci_folder_locked]"
+            text "Characters folder locked: [ci_folder_locked]"
             text "Folder was ever locked: [ci_ever_locked or persistent.ci_ever_locked]"
             text "Last event: [ci_last_event or 'none']"
             if ci_monitor_error:
