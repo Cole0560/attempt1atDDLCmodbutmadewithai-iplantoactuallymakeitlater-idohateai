@@ -198,8 +198,11 @@ init python:
     def ci_reset_test_flags():
         """Reset only this mod's persistent test flags, not game files or backups."""
         global ci_ever_locked, ci_sayori_was_removed
+        global ci_folder_locked, ci_last_write_access
         ci_ever_locked = False
         ci_sayori_was_removed = False
+        ci_folder_locked = False
+        ci_last_write_access = True
         persistent.ci_ever_locked = False
         persistent.ci_sayori_was_removed = False
         persistent.ci_monika_binary_corruption = False
