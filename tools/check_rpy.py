@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static checks for the Python blocks and labels in this Ren'Py add-on."""
+"""Static checks for Python blocks and unique labels/screens in this Ren'Py add-on."""
 from __future__ import print_function
 
 import os
@@ -18,35 +18,35 @@ def extract_python_blocks(path):
     blocks = []
     index = 0
     while index < len(lines):
-        line = lines[index]
-        if re.match(r"^\\s*init python\\s*:\\s*(#.*)?$", line):
-            start = index + 1
+        if re.match(r"^\s*init python\s*:\s*(#.*)?$", lines[index]):
+            start_line = index + 2
             index += 1
             body = []
             while index < len(lines):
                 current = lines[index]
-                if current.strip() and not current.startswith((" ", "\\t")):
+                if current.strip() and not current.startswith((" ", "\t")):
                     break
                 body.append(current)
                 index += 1
             source = textwrap.dedent("".join(body))
             if source.strip():
-                blocks.append((start + 1, source))
+                blocks.append((start_line, source))
             continue
         index += 1
 
     return blocks
 
 
-def labels_in(path):
+def declarations_in(path):
     with open(path, "r", encoding="utf-8") as handle:
-        text = handle.read()
-    return re.findall(r"^label\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?:\\([^\\n]*\\))?\\s*:", text, re.M)
+        source = handle.read()
+    pattern = r"^(?:label|screen)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\([^\n]*\))?\s*:"
+    return re.findall(pattern, source, re.M)
 
 
 def main():
     errors = []
-    labels = {}
+    declarations = {}
 
     for root, _, filenames in os.walk(GAME):
         for filename in sorted(filenames):
@@ -54,23 +54,24 @@ def main():
                 continue
 
             path = os.path.join(root, filename)
-            rel = os.path.relpath(path, ROOT)
+            relative = os.path.relpath(path, ROOT)
 
             for line_number, source in extract_python_blocks(path):
                 try:
-                    compile(source, rel, "exec")
+                    compile(source, relative, "exec")
                 except SyntaxError as error:
+                    actual_line = line_number + (error.lineno or 1) - 1
                     errors.append("%s:%s: Python syntax error: %s" %
-                                  (rel, line_number + (error.lineno or 1) - 1, error))
+                                  (relative, actual_line, error))
 
-            for label in labels_in(path):
-                if label in labels:
-                    errors.append("Duplicate label %r in %s and %s" %
-                                  (label, labels[label], rel))
+            for name in declarations_in(path):
+                if name in declarations:
+                    errors.append("Duplicate label/screen %r in %s and %s" %
+                                  (name, declarations[name], relative))
                 else:
-                    labels[label] = rel
+                    declarations[name] = relative
 
-    if "start" in labels and labels["start"] == "game/ci_demo.rpy":
+    if "start" in declarations and declarations["start"] == "game/ci_demo.rpy":
         errors.append("The add-on must not define DDLC's start label.")
 
     required = (
@@ -82,9 +83,9 @@ def main():
         "ci_replace_monika",
         "ci_demo_just_monika_replacement",
     )
-    for label in required:
-        if label not in labels:
-            errors.append("Required label/screen declaration missing: %s" % label)
+    for name in required:
+        if name not in declarations:
+            errors.append("Required label/screen declaration missing: %s" % name)
 
     if errors:
         for error in errors:
@@ -92,8 +93,8 @@ def main():
         return 1
 
     print("Static checks passed.")
-    print("Ren'Py script labels/screens found:", len(labels))
-    print("Python init blocks were compiled successfully.")
+    print("Ren'Py labels/screens found:", len(declarations))
+    print("Python init blocks compiled successfully.")
     return 0
 
 
