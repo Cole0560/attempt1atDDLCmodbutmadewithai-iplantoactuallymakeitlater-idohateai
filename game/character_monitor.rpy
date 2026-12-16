@@ -112,7 +112,12 @@ init python:
             return None
 
         try:
-            can_modify = os.access(directory, os.W_OK | os.X_OK)
+            # Deleting a file on POSIX requires write + search access on its
+            # parent directory. Windows does not use POSIX execute bits.
+            required_access = os.W_OK
+            if os.name != "nt":
+                required_access |= os.X_OK
+            can_modify = os.access(directory, required_access)
         except Exception:
             can_modify = None
 
