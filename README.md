@@ -42,6 +42,7 @@ Example:
 {
   "format": "ddlc-character-integrity-overlay-v1",
   "dependency": "just_yuri",
+  "entry_label": "just_yuri_character_integrity_entry",
   "files": [
     {
       "source": "files/yuri_integration.rpy",
@@ -51,7 +52,7 @@ Example:
 }
 ```
 
-For Just Natsuki, set `dependency` to `just_natsuki`. The `source` path is relative to `character_integrity_overlay/`; `target` is relative to the game's `game/` folder.
+For Just Natsuki, set `dependency` to `just_natsuki` and supply its own `entry_label`. The entry label must be defined by the overlay after it is copied. The `source` path is relative to `character_integrity_overlay/`; `target` is relative to the game's `game/` folder. After copying, the game restarts and resumes the dependency's declared entry label.
 
 **Compatibility caveat:** A normal standalone Just Yuri or Just Natsuki release is not automatically a merge-ready overlay. The actual overlay file list and integration scripts must be authored and tested against the specific releases being supported. The repository currently provides the conditional loader/installer framework, not those third-party compatibility patches.
 
