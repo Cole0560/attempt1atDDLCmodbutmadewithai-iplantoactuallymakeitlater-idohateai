@@ -67,14 +67,17 @@ init python:
 
             key = stem.lower()
             try:
-                digest = hashlib.sha256()
-                with open(full_path, "rb") as handle:
-                    while True:
-                        chunk = handle.read(65536)
-                        if not chunk:
-                            break
-                        digest.update(chunk)
-                fingerprint = digest.hexdigest()
+                if os.path.getsize(full_path) == 0:
+                    fingerprint = None
+                else:
+                    digest = hashlib.sha256()
+                    with open(full_path, "rb") as handle:
+                        while True:
+                            chunk = handle.read(65536)
+                            if not chunk:
+                                break
+                            digest.update(chunk)
+                    fingerprint = digest.hexdigest()
             except Exception:
                 fingerprint = None
 
@@ -191,6 +194,11 @@ init python:
         kind = event.get("kind")
         character = event.get("character")
         ci_last_event = kind
+
+        if kind == "lock":
+            global ci_folder_locked, ci_ever_locked
+            ci_folder_locked = True
+            ci_ever_locked = True
 
         labels = {
             "remove": "ci_event_character_removed",
@@ -318,7 +326,8 @@ label ci_event_character_removed(character):
 
     if character == "sayori":
         $ ci_character_state["sayori"] = False
-        $ ci_sayori_was_removed = True
+        if ci_story_context == "post_sayori_event":
+            $ ci_sayori_was_removed = True
     return
 
 
