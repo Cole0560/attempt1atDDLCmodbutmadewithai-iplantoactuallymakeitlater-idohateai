@@ -401,13 +401,16 @@ label ci_replace_monika(character):
         $ renpy.quit()
         return
 
-    if character == "yuri":
-        "DEVELOPER NOTE: The Just Yuri adapter is not included in this runnable core build."
-        "No third-party files were changed."
-        return
-
-    if character == "natsuki":
-        "DEVELOPER NOTE: The Just Natsuki adapter is not included in this runnable core build."
+    if character == "yuri" or character == "natsuki":
+        $ ci_dependency_result = ci_dependency_status(character)
+        if ci_dependency_result == "missing-folder":
+            "DEVELOPER NOTE: Install the selected Just [character.capitalize()] folder under:"
+            "[config.basedir]/dependencies/"
+        elif ci_dependency_result == "adapter-unavailable":
+            "DEVELOPER NOTE: The selected Just [character.capitalize()] folder was found."
+            "A release-specific compatibility adapter is still required before it can be activated."
+        else:
+            "DEVELOPER NOTE: The selected dependency folder could not be checked."
         "No third-party files were changed."
         return
 
