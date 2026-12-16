@@ -181,7 +181,13 @@ init python:
             ci_folder_locked = not can_modify
             if ci_last_write_access and not can_modify:
                 ci_ever_locked = True
-                ci_queue_event("lock")
+                # A permission restriction takes priority over other changes
+                # detected in the same polling interval.
+                ci_pending_events.insert(0, {
+                    "kind": "lock",
+                    "character": None,
+                    "payload": {},
+                })
             ci_last_write_access = can_modify
 
     def ci_dispatch_event(event):
@@ -365,7 +371,7 @@ label ci_event_sayori_restored:
 
 label ci_event_duplicate_character(character):
     "TRACEBACK:"
-    "Duplicate character data detected: [character].chr"
+    "Duplicate character data detected: [character]"
     "The game cannot decide which character instance owns this scene."
     $ renpy.quit()
     return
