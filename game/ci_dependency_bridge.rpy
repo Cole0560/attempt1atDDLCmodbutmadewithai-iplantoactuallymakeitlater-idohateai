@@ -73,13 +73,23 @@ init python:
             return "unsupported"
 
         installed = list(getattr(persistent, "ci_installed_dependencies", []))
-        if settings["id"] in installed:
-            entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
+        active_dependency = getattr(persistent, "ci_active_dependency", None)
+        entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
+
+        if active_dependency == settings["id"] or settings["id"] in installed:
             entry_label = entry_labels.get(settings["id"])
             if not isinstance(entry_label, str) or not entry_label.isidentifier():
                 return "missing-route-label"
             persistent.ci_pending_dependency_route = entry_label
             return "already-installed"
+
+        # Just Yuri and Just Natsuki are mutually exclusive replacements.
+        # Restore the currently active overlay before applying the other one.
+        if active_dependency and active_dependency != settings["id"]:
+            if not ci_restore_dependency(active_dependency):
+                return "switch-restore-error"
+            installed = list(getattr(persistent, "ci_installed_dependencies", []))
+            entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
 
         dependency_dir = ci_find_dependency_folder(settings["folder"])
         if dependency_dir is None:
@@ -132,14 +142,19 @@ init python:
             plan.append((source, target, backup))
 
         completed = []
+        journal = []
         try:
             for source, target, backup in plan:
                 target_parent = os.path.dirname(target)
                 os.makedirs(target_parent, exist_ok=True)
 
+                if os.path.isdir(target):
+                    raise IOError("Overlay target is a directory: %s" % target)
+
                 had_original = os.path.isfile(target)
-                if had_original and not os.path.exists(backup):
+                if had_original:
                     os.makedirs(os.path.dirname(backup), exist_ok=True)
+                    # Refresh this dependency's backup each time it is activated.
                     shutil.copy2(target, backup)
 
                 fd, temp_path = tempfile.mkstemp(prefix=".ci-install-", dir=target_parent)
@@ -152,6 +167,10 @@ init python:
                         os.remove(temp_path)
 
                 completed.append((target, backup, had_original))
+                journal.append({
+                    "target": os.path.relpath(target, game_root),
+                    "had_original": had_original,
+                })
 
         except Exception:
             # Best-effort rollback of files changed during this attempt.
@@ -167,11 +186,54 @@ init python:
 
         installed.append(settings["id"])
         persistent.ci_installed_dependencies = installed
-        entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
         entry_labels[settings["id"]] = entry_label
         persistent.ci_dependency_entry_labels = entry_labels
+
+        journals = dict(getattr(persistent, "ci_dependency_journals", {}))
+        journals[settings["id"]] = journal
+        persistent.ci_dependency_journals = journals
+        persistent.ci_active_dependency = settings["id"]
         persistent.ci_pending_dependency_route = entry_label
         return "installed"
+
+    def ci_restore_dependency(dependency_id):
+        """Restore original files from a previously activated overlay journal."""
+        journals = dict(getattr(persistent, "ci_dependency_journals", {}))
+        journal = journals.get(dependency_id)
+        if not isinstance(journal, list):
+            return False
+
+        game_root = os.path.realpath(config.gamedir)
+        backup_root = os.path.join(game_root, ".character_integrity_backups", dependency_id)
+
+        try:
+            for entry in reversed(journal):
+                target_rel = entry.get("target")
+                if not ci_safe_relative(target_rel):
+                    return False
+                target = os.path.realpath(os.path.join(game_root, target_rel))
+                backup = os.path.realpath(os.path.join(backup_root, target_rel))
+                if not ci_inside(game_root, target) or not ci_inside(backup_root, backup):
+                    return False
+
+                if entry.get("had_original"):
+                    if not os.path.isfile(backup):
+                        return False
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    shutil.copy2(backup, target)
+                elif os.path.exists(target):
+                    if os.path.isdir(target):
+                        return False
+                    os.remove(target)
+        except Exception:
+            return False
+
+        installed = list(getattr(persistent, "ci_installed_dependencies", []))
+        if dependency_id in installed:
+            installed.remove(dependency_id)
+        persistent.ci_installed_dependencies = installed
+        persistent.ci_active_dependency = None
+        return True
 
 label ci_dependency_install_note(character_name, reason):
     $ ci_dependency_display = CI_DEPENDENCY_CONFIG[character_name]["display"]
@@ -187,6 +249,10 @@ label ci_dependency_install_note(character_name, reason):
     elif reason == "missing-route-label":
         "DEVELOPER NOTE:"
         "The [ci_dependency_display] integration needs a valid entry_label in ci_overlay.json."
+    elif reason == "switch-restore-error":
+        "DEVELOPER NOTE:"
+        "The previous character integration could not be restored safely."
+        "No new dependency was installed."
     else:
         "DEVELOPER NOTE:"
         "The [ci_dependency_display] integration package could not be installed ([reason])."
