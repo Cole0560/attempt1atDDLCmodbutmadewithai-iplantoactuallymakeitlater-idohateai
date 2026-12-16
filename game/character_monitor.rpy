@@ -11,7 +11,10 @@ default ci_character_state = {
 }
 default ci_folder_locked = False
 default ci_ever_locked = False
+default persistent.ci_ever_locked = False
+default persistent.ci_monika_binary_corruption = False
 default ci_sayori_was_removed = False
+default ci_monika_recovery_result = None
 default ci_monika_self_aware = True
 default ci_last_event = None
 default ci_monitor_error = None
@@ -26,6 +29,7 @@ default ci_monitor_dispatching = False
 init python:
     import os
     import hashlib
+    import shutil
 
     CI_CHARACTER_NAMES = ("monika", "sayori", "yuri", "natsuki")
     CI_POLL_INTERVAL = 0.75
@@ -38,6 +42,52 @@ init python:
     def ci_character_directory():
         # DDLC stores character files in game/characters/.
         return os.path.join(config.gamedir, "characters")
+
+    def ci_monika_backup_path():
+        # Keep the recovery copy outside the game install, in Ren'Py's save area.
+        save_root = config.savedir or config.basedir
+        return os.path.join(save_root, "character_integrity_backup", "monika.chr")
+
+    def ci_backup_monika_if_needed(files):
+        """Preserve the initial Monika file for the Sayori replacement recovery."""
+        try:
+            monika_data = files.get("monika")
+            if not monika_data:
+                return False
+
+            backup_path = ci_monika_backup_path()
+            if os.path.isfile(backup_path):
+                persistent.ci_monika_backup_path = backup_path
+                return True
+
+            os.makedirs(os.path.dirname(backup_path), exist_ok=True)
+            shutil.copy2(monika_data["path"], backup_path)
+            persistent.ci_monika_backup_path = backup_path
+            renpy.save_persistent()
+            return True
+        except Exception as e:
+            global ci_monitor_error
+            ci_monitor_error = "Monika recovery backup could not be created: %s" % e
+            return False
+
+    def ci_restore_monika_from_backup():
+        """Restore the initial Monika character file from the separate save backup."""
+        try:
+            backup_path = getattr(persistent, "ci_monika_backup_path", None)
+            if not backup_path or not os.path.isfile(backup_path):
+                backup_path = ci_monika_backup_path()
+
+            if not os.path.isfile(backup_path):
+                return False
+
+            target_path = os.path.join(ci_character_directory(), "monika.chr")
+            os.makedirs(os.path.dirname(target_path), exist_ok=True)
+            shutil.copy2(backup_path, target_path)
+            return True
+        except Exception as e:
+            global ci_monitor_error
+            ci_monitor_error = "Monika recovery failed: %s" % e
+            return False
 
     def ci_scan_character_directory():
         """Return a read-only snapshot of .chr files and directory write access."""
@@ -154,6 +204,7 @@ init python:
                 for name, data in current_files.items()
                 if data.get("fingerprint")
             )
+            ci_backup_monika_if_needed(current_files)
 
             for name in CI_CHARACTER_NAMES:
                 ci_character_state[name] = name in current_names
@@ -238,6 +289,8 @@ init python:
             ci_folder_locked = not can_modify
             if ci_last_write_access and not can_modify:
                 ci_ever_locked = True
+                persistent.ci_ever_locked = True
+                renpy.save_persistent()
                 # A permission restriction takes priority over other changes
                 # detected in the same polling interval.
                 ci_pending_events.insert(0, {
@@ -262,6 +315,8 @@ init python:
             global ci_folder_locked, ci_ever_locked
             ci_folder_locked = True
             ci_ever_locked = True
+            persistent.ci_ever_locked = True
+            renpy.save_persistent()
 
         labels = {
             "remove": "ci_event_character_removed",
@@ -307,12 +362,35 @@ transform ci_glitch_jitter:
 screen ci_monitor_tick():
     timer CI_POLL_INTERVAL repeat True action Function(ci_poll)
     key "shift_K" action Show("ci_anomaly_menu")
+    if persistent.ci_monika_binary_corruption:
+        use ci_monika_binary_corruption_overlay
 
 
 screen ci_monika_glitch_overlay():
     zorder 1000
     text "MONIKA" xalign 0.5 yalign 0.28 size 64 color "#ffffff" at ci_glitch_jitter
     text "WHY?" xalign 0.5 yalign 0.42 size 76 color "#ff3030" at ci_glitch_jitter
+
+
+screen ci_monika_binary_corruption_overlay():
+    zorder 900
+    frame:
+        xalign 0.5
+        yalign 0.5
+        background "#000000dd"
+        padding (24, 20)
+        vbox:
+            spacing 12
+            text "MONIKA.CHR // RECOVERED" color "#74ff9b" size 22
+            text "BINARY IMAGE DATA // PARTIAL READ" color "#74ff9b" size 14
+            grid 10 10:
+                spacing 2
+                for row in range(10):
+                    for column in range(10):
+                        if 3 <= row <= 6 and 3 <= column <= 6:
+                            text "    " size 13
+                        else:
+                            text "0101" size 13 color "#74ff9b"
 
 
 screen ci_anomaly_menu():
@@ -392,7 +470,7 @@ label ci_event_character_removed(character):
 label ci_event_character_restored(character):
     if character == "sayori":
         $ ci_character_state["sayori"] = True
-        if ci_sayori_was_removed and ci_story_context == "post_sayori_event" and not ci_ever_locked:
+        if ci_sayori_was_removed and ci_story_context == "post_sayori_event" and not persistent.ci_ever_locked:
             jump ci_event_sayori_restored
     elif character in CI_CHARACTER_NAMES:
         $ ci_character_state[character] = True
@@ -447,6 +525,11 @@ label ci_replace_monika(character):
         "Sayori reaches for the narrator controls."
         s "I can do this. I think I can..."
         "EXCEPTION: narrator handoff failed."
+        $ ci_monika_recovery_result = ci_restore_monika_from_backup()
+        $ persistent.ci_monika_binary_corruption = True
+        $ renpy.save_persistent()
+        if not ci_monika_recovery_result:
+            "RECOVERY WARNING: the original Monika character backup was not found."
         $ renpy.quit()
         return
 
