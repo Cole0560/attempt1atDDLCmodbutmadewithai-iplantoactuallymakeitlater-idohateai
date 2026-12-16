@@ -228,14 +228,10 @@ label ci_replace_monika(character_name):
     if character_name == "yuri" or character_name == "natsuki":
         $ ci_dependency_result = ci_activate_dependency(character_name)
 
-        if ci_dependency_result == "installed":
-            "The selected compatibility files have been installed."
-            "The game must restart to load the new script and assets."
+        if ci_dependency_result == "installed" or ci_dependency_result == "already-installed":
+            "The selected Just [character_name.capitalize()] integration is ready."
+            "Restarting to load its scripts and resume its entry route."
             $ renpy.quit(relaunch=True)
-        elif ci_dependency_result == "already-installed":
-            "The selected Just [character_name.capitalize()] integration is already active."
-            "The replacement sequence can now continue."
-            return
         else:
             call ci_dependency_install_note(character_name, ci_dependency_result)
             return
