@@ -15,6 +15,7 @@ default ci_ever_locked = False
 default persistent.ci_ever_locked = False
 default persistent.ci_sayori_was_removed = False
 default persistent.ci_monika_binary_corruption = False
+default persistent.ci_monika_backup_path = None
 default ci_sayori_was_removed = False
 default ci_monika_recovery_result = None
 default ci_monika_self_aware = True
@@ -193,6 +194,17 @@ init python:
 
     def ci_queue_replacement(character):
         ci_queue_event("replace_monika", character)
+
+    def ci_reset_test_flags():
+        """Reset only this mod's persistent test flags, not game files or backups."""
+        global ci_ever_locked, ci_sayori_was_removed
+        ci_ever_locked = False
+        ci_sayori_was_removed = False
+        persistent.ci_ever_locked = False
+        persistent.ci_sayori_was_removed = False
+        persistent.ci_monika_binary_corruption = False
+        renpy.save_persistent()
+        renpy.restart_interaction()
 
     def ci_detect_changes(snapshot):
         """Compare current files with the previous poll and queue story events."""
@@ -451,6 +463,7 @@ screen ci_anomaly_menu():
                 textbutton "Replace Monika: Natsuki" action Function(ci_queue_replacement, "natsuki")
                 textbutton "Replace Monika: Sayori" action Function(ci_queue_replacement, "sayori")
 
+            textbutton "Reset mod test flags" action Function(ci_reset_test_flags)
             textbutton "Close" action Hide("ci_anomaly_menu")
 
 
