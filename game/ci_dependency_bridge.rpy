@@ -74,6 +74,11 @@ init python:
 
         installed = list(getattr(persistent, "ci_installed_dependencies", []))
         if settings["id"] in installed:
+            entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
+            entry_label = entry_labels.get(settings["id"])
+            if not isinstance(entry_label, str) or not entry_label.isidentifier():
+                return "missing-route-label"
+            persistent.ci_pending_dependency_route = entry_label
             return "already-installed"
 
         dependency_dir = ci_find_dependency_folder(settings["folder"])
@@ -96,6 +101,9 @@ init python:
         if manifest.get("dependency") != settings["id"]:
             return "wrong-manifest"
         entries = manifest.get("files")
+        entry_label = manifest.get("entry_label")
+        if not isinstance(entry_label, str) or not entry_label.isidentifier():
+            return "missing-route-label"
         if not isinstance(entries, list) or not entries:
             return "empty-overlay"
 
@@ -159,6 +167,10 @@ init python:
 
         installed.append(settings["id"])
         persistent.ci_installed_dependencies = installed
+        entry_labels = dict(getattr(persistent, "ci_dependency_entry_labels", {}))
+        entry_labels[settings["id"]] = entry_label
+        persistent.ci_dependency_entry_labels = entry_labels
+        persistent.ci_pending_dependency_route = entry_label
         return "installed"
 
 label ci_dependency_install_note(character_name, reason):
@@ -172,6 +184,9 @@ label ci_dependency_install_note(character_name, reason):
         "DEVELOPER NOTE:"
         "[ci_dependency_display] was found, but it has no Character Integrity compatibility overlay."
         "Add its character_integrity_overlay/ci_overlay.json integration package."
+    elif reason == "missing-route-label":
+        "DEVELOPER NOTE:"
+        "The [ci_dependency_display] integration needs a valid entry_label in ci_overlay.json."
     else:
         "DEVELOPER NOTE:"
         "The [ci_dependency_display] integration package could not be installed ([reason])."
