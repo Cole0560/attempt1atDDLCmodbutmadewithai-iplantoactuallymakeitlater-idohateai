@@ -47,6 +47,11 @@ init python:
             ci_monitor_error = "Characters folder was not found."
             return None
 
+        try:
+            can_modify = os.access(directory, os.W_OK | os.X_OK)
+        except Exception:
+            can_modify = None
+
         files = {}
         digest_map = {}
 
@@ -54,7 +59,11 @@ init python:
             entries = os.listdir(directory)
         except Exception as e:
             ci_monitor_error = "Cannot list characters folder: %s" % e
-            return None
+            return {
+                "files": None,
+                "digests": {},
+                "can_modify": can_modify,
+            }
 
         for filename in entries:
             full_path = os.path.join(directory, filename)
@@ -89,11 +98,6 @@ init python:
 
             if fingerprint:
                 digest_map.setdefault(fingerprint, []).append(filename)
-
-        try:
-            can_modify = os.access(directory, os.W_OK | os.X_OK)
-        except Exception:
-            can_modify = None
 
         ci_monitor_error = None
         return {
@@ -133,15 +137,19 @@ init python:
         global ci_ever_locked, ci_character_state, ci_duplicate_signatures
 
         current_files = snapshot["files"]
-        current_names = set(current_files.keys())
 
-        if ci_fs_snapshot is None:
+        # If directory listing is blocked, still process the permission result
+        # below, but do not mistake an unreadable directory for mass deletion.
+        if current_files is not None:
+            current_names = set(current_files.keys())
+
+        if current_files is not None and ci_fs_snapshot is None:
             # Establish a baseline. Files missing before the first poll are not
             # treated as player deletions.
             ci_fs_snapshot = dict(current_files)
             for name in CI_CHARACTER_NAMES:
                 ci_character_state[name] = name in current_names
-        else:
+        elif current_files is not None:
             previous_names = set(ci_fs_snapshot.keys())
 
             for name in CI_CHARACTER_NAMES:
