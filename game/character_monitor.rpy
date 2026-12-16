@@ -164,14 +164,18 @@ init python:
                 ci_queue_event("remove", "monika")
 
             # Detect already-present duplicates and additional .chr files.
+            duplicated_names = set()
             for fingerprint, filenames in snapshot["digests"].items():
                 if len(filenames) > 1:
                     ci_duplicate_signatures.append(fingerprint)
                     ci_queue_event("duplicate", filenames[1])
+                    for filename in filenames:
+                        duplicated_names.add(os.path.splitext(filename)[0].lower())
 
             for name in sorted(current_names - set(CI_CHARACTER_NAMES)):
-                ci_extra_characters.append(current_files[name]["filename"])
-                ci_queue_event("extra", current_files[name]["filename"])
+                if name not in duplicated_names:
+                    ci_extra_characters.append(current_files[name]["filename"])
+                    ci_queue_event("extra", current_files[name]["filename"])
 
         elif current_files is not None:
             previous_names = set(ci_fs_snapshot.keys())
@@ -187,20 +191,25 @@ init python:
                     ci_queue_event("restore", name)
                     ci_character_state[name] = True
 
-            # During Just Monika, replacing monika.chr with a different
-            # character's original binary data identifies that character.
+            # During Just Monika, replacing monika.chr with another character's
+            # original binary data identifies the selected replacement. If the
+            # same data still exists under its original name, duplicate handling
+            # below takes priority and closes the run instead.
+            duplicate_hashes = set(
+                fingerprint for fingerprint, filenames in snapshot["digests"].items()
+                if len(filenames) > 1
+            )
             monika_data = current_files.get("monika")
             if monika_data and monika_data.get("fingerprint"):
                 monika_hash = monika_data["fingerprint"]
-                for replacement_name in ("sayori", "yuri", "natsuki"):
-                    if ci_character_fingerprints.get(replacement_name) == monika_hash:
-                        if ci_story_context == "just_monika":
+                if monika_hash not in duplicate_hashes and ci_story_context == "just_monika":
+                    for replacement_name in ("sayori", "yuri", "natsuki"):
+                        if ci_character_fingerprints.get(replacement_name) == monika_hash:
                             ci_queue_event("replace_monika", replacement_name)
-                        break
-                else:
-                    old_monika_hash = ci_character_fingerprints.get("monika")
-                    if old_monika_hash and monika_hash != old_monika_hash:
-                        if ci_story_context == "just_monika":
+                            break
+                    else:
+                        old_monika_hash = ci_character_fingerprints.get("monika")
+                        if old_monika_hash and monika_hash != old_monika_hash:
                             ci_queue_event("replace_monika", "unknown")
 
             # Detect byte-for-byte duplicate .chr files even if the copied
@@ -223,11 +232,6 @@ init python:
                     ci_queue_event("extra", current_files[name]["filename"])
 
             ci_fs_snapshot = dict(current_files)
-            ci_character_fingerprints = dict(
-                (name, data["fingerprint"])
-                for name, data in current_files.items()
-                if data.get("fingerprint")
-            )
 
         can_modify = snapshot["can_modify"]
         if can_modify is not None:
