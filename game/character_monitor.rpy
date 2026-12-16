@@ -16,6 +16,8 @@ default persistent.ci_ever_locked = False
 default persistent.ci_sayori_was_removed = False
 default persistent.ci_monika_binary_corruption = False
 default persistent.ci_monika_backup_path = None
+default persistent.ci_character_fingerprints = {}
+default ci_handled_monika_fingerprint = None
 default ci_sayori_was_removed = False
 default ci_monika_recovery_result = None
 default ci_monika_self_aware = True
@@ -238,11 +240,19 @@ init python:
             # Establish the file baseline, but still react to important anomalies
             # that already exist when the game starts.
             ci_fs_snapshot = dict(current_files)
-            ci_character_fingerprints = dict(
-                (name, data["fingerprint"])
-                for name, data in current_files.items()
-                if data.get("fingerprint")
-            )
+
+            # Keep the first-seen original character hashes across game runs.
+            # This lets the monitor recognize a replacement during Just Monika
+            # even if the game is relaunched after the other files were removed.
+            stored_fingerprints = dict(getattr(persistent, "ci_character_fingerprints", {}))
+            ci_character_fingerprints = dict(stored_fingerprints)
+            for name, data in current_files.items():
+                fingerprint = data.get("fingerprint")
+                if fingerprint and name not in ci_character_fingerprints:
+                    ci_character_fingerprints[name] = fingerprint
+
+            persistent.ci_character_fingerprints = dict(ci_character_fingerprints)
+            renpy.save_persistent()
             ci_backup_monika_if_needed(current_files)
 
             for name in CI_CHARACTER_NAMES:
@@ -292,15 +302,21 @@ init python:
             monika_data = current_files.get("monika")
             if monika_data and monika_data.get("fingerprint"):
                 monika_hash = monika_data["fingerprint"]
-                if monika_hash not in duplicate_hashes and ci_story_context == "just_monika":
-                    for replacement_name in ("sayori", "yuri", "natsuki"):
-                        if ci_character_fingerprints.get(replacement_name) == monika_hash:
-                            ci_queue_event("replace_monika", replacement_name)
-                            break
-                    else:
-                        old_monika_hash = ci_character_fingerprints.get("monika")
-                        if old_monika_hash and monika_hash != old_monika_hash:
+                original_monika_hash = ci_character_fingerprints.get("monika")
+
+                if original_monika_hash and monika_hash == original_monika_hash:
+                    ci_handled_monika_fingerprint = None
+
+                elif monika_hash not in duplicate_hashes and ci_story_context == "just_monika":
+                    if monika_hash != ci_handled_monika_fingerprint:
+                        for replacement_name in ("sayori", "yuri", "natsuki"):
+                            if ci_character_fingerprints.get(replacement_name) == monika_hash:
+                                ci_queue_event("replace_monika", replacement_name)
+                                ci_handled_monika_fingerprint = monika_hash
+                                break
+                        else:
                             ci_queue_event("replace_monika", "unknown")
+                            ci_handled_monika_fingerprint = monika_hash
 
             # Detect byte-for-byte duplicate .chr files even if the copied
             # file has been renamed. Empty files are ignored.
