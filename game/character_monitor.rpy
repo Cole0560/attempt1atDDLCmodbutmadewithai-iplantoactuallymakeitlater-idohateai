@@ -389,9 +389,9 @@ init python:
 
         ci_monitor_dispatching = True
         try:
-            # Preserve the current scene/dialogue so interruption labels can
-            # appear over the ongoing story instead of clearing its layers.
-            renpy.call_in_new_context(label, character, _clear_layers=False)
+            # Keep this call compatible with the Ren'Py 6.99.12 engine bundled
+            # with classic DDLC. The parent context is restored after the event.
+            renpy.call_in_new_context(label, character)
         finally:
             ci_monitor_dispatching = False
 
